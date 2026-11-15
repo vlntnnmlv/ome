@@ -34,7 +34,7 @@ TOPOLOGY_CLASS_BASE := [TopologyClass]vk.PrimitiveTopology {
 
 @(private)
 pipelines_create :: proc(device: ^Device) -> bool {
-	module, module_ok := shader_load_module(device, "assets/shaders/shader.slang")
+	module, module_ok := shader_load_module(device)
 	if !module_ok {
 		return false
 	}

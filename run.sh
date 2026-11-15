@@ -45,6 +45,7 @@ build() {
 		-extra-linker-flags:"-L$(pwd)/build/lib" \
 		-out:./build/editor
 
+	# export DYLD_FALLBACK_LIBRARY_PATH=/usr/local/lib:/usr/lib
 	./build/editor
 }
 if [ $# -eq 0 ]; then
