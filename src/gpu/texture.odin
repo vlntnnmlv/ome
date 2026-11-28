@@ -1,7 +1,7 @@
 package omegpu
 
 import "core:log"
-import "core:strings"
+@(require) import "core:strings"
 
 import vk "vendor:vulkan"
 
