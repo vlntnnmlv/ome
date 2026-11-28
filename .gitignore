@@ -10,3 +10,5 @@ debug_build.dSYM
 build
 
 vendor
+cache
+dist
