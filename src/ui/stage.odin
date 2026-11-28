@@ -70,6 +70,10 @@ stage_handle_event :: proc(user_data: rawptr, event: platform.Event) -> bool {
 		}
 	}
 
+	if _, is_move := event.(platform.MouseMoveEvent); is_move {
+		return false
+	}
+
 	return blocked
 }
 
