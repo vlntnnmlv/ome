@@ -118,6 +118,54 @@ sprite :: proc(
 	)
 }
 
+// Textured quad with arbitrary world-space corners, for use under a 3D camera.
+// corners: top-left, top-right, bottom-right, bottom-left (as seen with no flip).
+// There is no depth buffer: the caller draws back to front.
+// source: part of the sprite to draw, normalized to the sprite (0..1).
+// Use it to pick a frame out of a spritesheet.
+sprite3d :: proc(
+	renderer: ^Renderer,
+	atlas_handle: assets.AtlasHandle,
+	sprite_name: string,
+	corners: [4][3]f32,
+	color: core.Color = core.WHITE,
+	flip: core.Flip = {},
+	source: core.Rect = core.UNIT_RECT,
+) {
+	atlas := assets.library_get_atlas(renderer.library, atlas_handle)
+	sprite, found := atlas.sprites[sprite_name]
+	if !found {
+		log.warnf("render: sprite '%s' is not in atlas '%s'", sprite_name, atlas.name)
+		return
+	}
+
+	tl := gpu.Position{corners[0].x, corners[0].y, corners[0].z, 1}
+	tr := gpu.Position{corners[1].x, corners[1].y, corners[1].z, 1}
+	br := gpu.Position{corners[2].x, corners[2].y, corners[2].z, 1}
+	bl := gpu.Position{corners[3].x, corners[3].y, corners[3].z, 1}
+
+	// Same vertex order as rect_to_vertices_positions / rect_to_uvs.
+	positions := [VERTICES_PER_QUAD]gpu.Position{tl, bl, br, tl, br, tr}
+
+	sprite_uv := sprite.uv_rect
+	uv_rect := core.Rect {
+		sprite_uv.x + source.x * sprite_uv.w,
+		sprite_uv.y + source.y * sprite_uv.h,
+		source.w * sprite_uv.w,
+		source.h * sprite_uv.h,
+	}
+	uvs := rect_to_uvs(uv_rect)
+	uvs_mirror(uvs[:], uv_rect, flip) // mirror within the frame, not the whole sheet
+
+	batch_add_texture(&renderer.batch, atlas.texture_handle, positions[:], uvs[:], color)
+}
+
+// Flat-coloured world-space triangle, for use under a 3D camera.
+// There is no depth buffer: the caller draws back to front.
+triangle3d :: proc(renderer: ^Renderer, a, b, c: [3]f32, color: core.Color = core.WHITE) {
+	positions := [3]gpu.Position{{a.x, a.y, a.z, 1}, {b.x, b.y, b.z, 1}, {c.x, c.y, c.z, 1}}
+	batch_add_mesh(&renderer.batch, positions[:], color, .None)
+}
 
 image :: proc(
 	renderer: ^Renderer,

@@ -82,6 +82,12 @@ window_show :: proc(window: ^Window) {
 	SDL.ShowWindow(window.native)
 }
 
+// Captures and hides the cursor; only relative motion is reported
+// (see mouse_delta). Used for first person mouse look.
+window_set_relative_mouse :: proc(window: ^Window, enabled: bool) -> bool {
+	return SDL.SetWindowRelativeMouseMode(window.native, enabled)
+}
+
 window_destroy :: proc(window: ^Window) {
 	SDL.DestroyWindow(window.native)
 	SDL.Quit()

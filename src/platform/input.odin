@@ -9,6 +9,7 @@ Input :: struct {
 	keys_now, keys_prev:   [Key.Count]bool,
 	mouse_now, mouse_prev: [MouseButton]bool,
 	mouse_position:        [2]f32,
+	mouse_delta:           [2]f32,
 }
 
 @(private = "file")
@@ -28,6 +29,12 @@ input_update :: proc() {
 	x, y: f32
 	flags := SDL.GetMouseState(&x, &y)
 	input.mouse_position = {x, y}
+
+	// Motion accumulated since the previous call (i.e. since last frame).
+	// Keeps working in relative mouse mode, where the position is frozen.
+	dx, dy: f32
+	_ = SDL.GetRelativeMouseState(&dx, &dy)
+	input.mouse_delta = {dx, dy}
 	input.mouse_now[.Left] = .LEFT in flags
 	input.mouse_now[.Middle] = .MIDDLE in flags
 	input.mouse_now[.Right] = .RIGHT in flags
@@ -54,12 +61,25 @@ mouse_position :: proc() -> [2]f32 {
 	return input.mouse_position
 }
 
+// Mouse movement since last frame, in logical pixels.
+mouse_delta :: proc() -> [2]f32 {
+	return input.mouse_delta
+}
+
 mouse_button_down :: proc(button: MouseButton) -> bool {
 	return input.mouse_now[button]
 }
 
 mouse_button_pressed :: proc(button: MouseButton) -> bool {
 	return input.mouse_now[button] && !input.mouse_prev[button]
+}
+
+cursor_set_visible :: proc(visible: bool) {
+	if visible {
+		_ = SDL.ShowCursor()
+	} else {
+		_ = SDL.HideCursor()
+	}
 }
 
 @(private = "file")

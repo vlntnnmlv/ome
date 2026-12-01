@@ -6,6 +6,7 @@
 // and dropped into the current folder, where it can collide with `build/`.
 package omebuild
 
+import "core:debug/pe"
 import "core:fmt"
 import "core:os"
 import "core:strings"
@@ -14,6 +15,7 @@ Command :: enum {
 	Run,
 	Check,
 	Release,
+	RunRelease,
 }
 
 APP_NAME :: "ome"
@@ -61,6 +63,8 @@ main :: proc() {
 			command = .Check
 		case "release":
 			command = .Release
+		case "run-release":
+			command = .RunRelease
 		case:
 			fmt.eprintln("usage: build [run|check|release]")
 			os.exit(1)
@@ -82,6 +86,9 @@ main :: proc() {
 		ok = ok && odin_command("build", debug = true, out = exe) && launch(exe)
 	case .Release:
 		ok = ok && package_release()
+	case .RunRelease:
+		exe := OUT_DIR + "/" + APP_NAME + EXE_EXTENSION
+		ok = ok && odin_command("build", debug = false, out = exe) && launch(exe)
 	}
 
 	if !ok {

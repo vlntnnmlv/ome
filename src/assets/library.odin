@@ -1,6 +1,7 @@
 package omeassets
 
 import "core:log"
+import "core:os"
 import "core:strings"
 
 import "ome:gpu"
@@ -86,6 +87,27 @@ library_get_font :: proc(library: ^Library, handle: FontHandle) -> ^Font {
 library_find_font :: proc(library: ^Library, name: string) -> (FontHandle, bool) {
 	handle, found := library.font_names[name]
 	return handle, found
+}
+
+library_load_atlases :: proc(library: ^Library, path: string) -> bool {
+	directories, err := os.read_all_directory_by_path(path, context.temp_allocator)
+	if err != nil {
+		log.warnf("assets: failed to pack atlases in folder '%s' with error %s", path, err)
+		return false
+	}
+
+	for directory in directories {
+		if directory.type != .Directory {
+			continue
+		}
+
+		_, err := library_load_atlas(library, directory.fullpath, directory.name)
+		if err != nil {
+			continue
+		}
+	}
+
+	return true
 }
 
 library_load_atlas :: proc(
