@@ -1,4 +1,4 @@
-package omeeditor
+package huntinggrounds
 
 import "base:runtime"
 import "core:fmt"
@@ -1575,7 +1575,7 @@ main :: proc() {
 		return
 	}
 
-	ok := assets.library_load_atlases(library, "assets/texturess")
+	ok := assets.library_load_atlases(library, "assets/textures")
 	if !ok {
 		return
 	}
@@ -1658,13 +1658,13 @@ main :: proc() {
 	// --- GAME ---
 	player_atlas, player_atlas_found := assets.library_find_atlas(library, "player")
 	if !player_atlas_found {
-		log.error("editor: player_atlas not loaded")
+		log.error("huntinggrounds: player_atlas not loaded")
 		return
 	}
 
 	platform.cursor_set_visible(false)
 	if !platform.window_set_relative_mouse(engine.window, true) {
-		log.warn("editor: relative mouse mode unavailable, mouse look will not work")
+		log.warn("huntinggrounds: relative mouse mode unavailable, mouse look will not work")
 	}
 
 	// The engine quits on Esc unless a handler consumes the key first.

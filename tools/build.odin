@@ -1,6 +1,9 @@
 // Build tool. Run from the repo root:
 //
-//   odin run tools -out:tools/ome-build -- [run|check|release]
+//   odin run tools -out:tools/ome-build -- [run|check|release|run-release] <target>
+//
+// <target> is a game package directory, e.g. examples/huntinggrounds. It is built
+// against the engine via -collection:ome=src and launched from its own directory.
 //
 // `-out` matters: without it the executable is named after the package directory
 // and dropped into the current folder, where it can collide with `build/`.
@@ -49,26 +52,32 @@ when ODIN_OS == .Darwin {
 }
 
 main :: proc() {
-	if !os.is_directory("src/editor") {
+	if !os.is_directory("src/") {
 		fmt.eprintln("build: run from the repo root")
 		os.exit(1)
 	}
 
+	target: string
+	if len(os.args) > 2 {
+		target = os.args[2]
+	} else {
+		fmt.eprintln("usage: build [run|check|release|run-release] <target>")
+		os.exit(1)
+	}
+
 	command := Command.Run
-	if len(os.args) > 1 {
-		switch os.args[1] {
-		case "run":
-			command = .Run
-		case "check":
-			command = .Check
-		case "release":
-			command = .Release
-		case "run-release":
-			command = .RunRelease
-		case:
-			fmt.eprintln("usage: build [run|check|release]")
-			os.exit(1)
-		}
+	switch os.args[1] {
+	case "run":
+		command = .Run
+	case "check":
+		command = .Check
+	case "release":
+		command = .Release
+	case "run-release":
+		command = .RunRelease
+	case:
+		fmt.eprintln("usage: build [run|check|release|run-release] <target>")
+		os.exit(1)
 	}
 
 	ok := compile_shaders()
@@ -80,15 +89,15 @@ main :: proc() {
 
 	switch command {
 	case .Check:
-		ok = ok && odin_command("check", debug = true, out = "")
+		ok = ok && odin_command("check", target, debug = true, out = "")
 	case .Run:
 		exe := OUT_DIR + "/" + APP_NAME + EXE_EXTENSION
-		ok = ok && odin_command("build", debug = true, out = exe) && launch(exe)
+		ok = ok && odin_command("build", target, debug = true, out = exe) && launch(exe, target)
 	case .Release:
-		ok = ok && package_release()
+		ok = ok && package_release(target)
 	case .RunRelease:
 		exe := OUT_DIR + "/" + APP_NAME + EXE_EXTENSION
-		ok = ok && odin_command("build", debug = false, out = exe) && launch(exe)
+		ok = ok && odin_command("build", target, debug = false, out = exe) && launch(exe, target)
 	}
 
 	if !ok {
@@ -97,10 +106,17 @@ main :: proc() {
 }
 
 // Runs a command with this process' stdin/stdout/stderr, so output shows up live.
-exec :: proc(command: []string) -> bool {
+// An empty working_dir keeps the current one.
+exec :: proc(command: []string, working_dir := "") -> bool {
 	fmt.println(">", strings.join(command, " ", context.temp_allocator))
 	process, err := os.process_start(
-		{command = command, stdout = os.stdout, stderr = os.stderr, stdin = os.stdin},
+		{
+			working_dir = working_dir,
+			command = command,
+			stdout = os.stdout,
+			stderr = os.stderr,
+			stdin = os.stdin,
+		},
 	)
 	if err != nil {
 		fmt.eprintfln("build: couldn't start '%s': %v", command[0], err)
@@ -259,9 +275,9 @@ fetch_lua :: proc() -> bool {
 	return true
 }
 
-odin_command :: proc(verb: string, debug: bool, out: string) -> bool {
+odin_command :: proc(verb: string, target: string, debug: bool, out: string) -> bool {
 	args := make([dynamic]string, context.temp_allocator)
-	append(&args, "odin", verb, "src/editor", "-collection:ome=src")
+	append(&args, "odin", verb, target, "-collection:ome=src")
 	append(
 		&args,
 		"-vet",
@@ -293,17 +309,25 @@ odin_command :: proc(verb: string, debug: bool, out: string) -> bool {
 	return exec(args[:])
 }
 
-launch :: proc(exe: string) -> bool {
+// Runs the game from its own directory, so its "assets/..." paths resolve.
+launch :: proc(exe: string, target: string) -> bool {
 	when ODIN_OS == .Darwin {
 		// The SDK installs the Vulkan loader into /usr/local/lib, which dlopen doesn't search.
 		if os.get_env("SDL_VULKAN_LIBRARY", context.temp_allocator) == "" {
 			os.set_env("SDL_VULKAN_LIBRARY", "/usr/local/lib/libvulkan.1.dylib")
 		}
 	}
-	return exec({exe})
+
+	// exe is relative to the repo root, which stops being the cwd once we switch to target.
+	absolute_exe, err := os.get_absolute_path(exe, context.temp_allocator)
+	if err != nil {
+		fmt.eprintfln("build: couldn't resolve '%s': %v", exe, err)
+		return false
+	}
+	return exec({absolute_exe}, working_dir = target)
 }
 
-package_release :: proc() -> bool {
+package_release :: proc(target: string) -> bool {
 	os.remove_all(RELEASE_DIR)
 	os.remove_all(DIST_DIR)
 	if !make_directory(RELEASE_DIR) || !make_directory(DIST_DIR) {
@@ -311,21 +335,22 @@ package_release :: proc() -> bool {
 	}
 
 	when ODIN_OS == .Darwin {
-		return package_macos()
+		return package_macos(target)
 	} else when ODIN_OS == .Windows {
-		return package_windows()
+		return package_windows(target)
 	} else {
-		return package_linux()
+		return package_linux(target)
 	}
 }
 
-// Copies assets/ into `destination`, minus the shader sources (they're compiled into the exe).
-copy_assets :: proc(destination: string) -> bool {
-	if err := os.copy_directory_all(destination, "assets"); err != nil {
-		fmt.eprintfln("build: couldn't copy assets into '%s': %v", destination, err)
+// Copies the target's assets/ into `destination`. Engine shaders live in the repo-root
+// assets/ and are compiled into the exe, so they don't ship.
+copy_assets :: proc(destination: string, target: string) -> bool {
+	source := fmt.tprintf("%s/assets", target)
+	if err := os.copy_directory_all(destination, source); err != nil {
+		fmt.eprintfln("build: couldn't copy '%s' into '%s': %v", source, destination, err)
 		return false
 	}
-	os.remove_all(fmt.tprintf("%s/shaders", destination))
 	return true
 }
 
@@ -375,7 +400,7 @@ when ODIN_OS == .Darwin {
 }
 `
 
-	package_macos :: proc() -> bool {
+	package_macos :: proc(target: string) -> bool {
 		bundle :: RELEASE_DIR + "/" + APP_DISPLAY_NAME + ".app"
 		contents :: bundle + "/Contents"
 		frameworks :: contents + "/Frameworks"
@@ -390,7 +415,7 @@ when ODIN_OS == .Darwin {
 			}
 		}
 
-		if !odin_command("build", debug = false, out = exe) {
+		if !odin_command("build", target, debug = false, out = exe) {
 			return false
 		}
 
@@ -421,7 +446,7 @@ when ODIN_OS == .Darwin {
 			exec({"install_name_tool", "-id", sdl_bundled, sdl_copy}) &&
 			write_file(contents + "/Info.plist", MACOS_INFO_PLIST) &&
 			write_file(icd_dir + "/MoltenVK_icd.json", MACOS_MOLTENVK_ICD) &&
-			copy_assets(resources + "/assets") &&
+			copy_assets(resources + "/assets", target) &&
 			exec({"codesign", "--force", "--deep", "--sign", "-", bundle}) // install_name_tool invalidated the signatures; arm64 refuses unsigned code.
 		if !ok {
 			return false
@@ -456,7 +481,7 @@ when ODIN_OS == .Darwin {
 		return "", false
 	}
 } else when ODIN_OS == .Windows {
-	package_windows :: proc() -> bool {
+	package_windows :: proc(target: string) -> bool {
 		dir :: RELEASE_DIR + "/" + APP_NAME
 		if !make_directory(dir) {
 			return false
@@ -467,10 +492,10 @@ when ODIN_OS == .Darwin {
 		lua_dll := fmt.tprintf("%s/vendor/lua/5.4/windows/lua54.dll", ODIN_ROOT)
 
 		ok :=
-			odin_command("build", debug = false, out = dir + "/" + APP_NAME + ".exe") &&
+			odin_command("build", target, debug = false, out = dir + "/" + APP_NAME + ".exe") &&
 			copy_file(dir + "/SDL3.dll", sdl_dll) &&
 			copy_file(dir + "/lua54.dll", lua_dll) &&
-			copy_assets(dir + "/assets")
+			copy_assets(dir + "/assets", target)
 		if !ok {
 			return false
 		}
@@ -493,7 +518,7 @@ when ODIN_OS == .Darwin {
 
 		ok :=
 			odin_command("build", debug = false, out = dir + "/" + APP_NAME) &&
-			copy_assets(dir + "/assets")
+			copy_assets(dir + "/assets", target)
 		if !ok {
 			return false
 		}

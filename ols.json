@@ -7,7 +7,7 @@
 	"profiles": [
 		{
 			"name": "default",
-			"checker_path": ["src/editor", "src/core"]
+			"checker_path": ["src/core", "examples/huntinggrounds"]
 		}
 	],
 	"collections": [{ "name": "ome", "path": "src" }]
